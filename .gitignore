@@ -1,0 +1,10 @@
+data/
+.env
+__pycache__/
+*.pyc
+.DS_Store
+logs/
+.tracker.pid
+outputs/
+*.bak
+ni.webloc

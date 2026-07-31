@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日电脑使用报告 · ni</title>
+<meta name="description" content="电脑使用追踪与 AI 日报">
+<link rel="icon" type="image/png" href="/static/ni-icon.png">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<!-- gen: 20260726153000 -->
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f5f7;
+    --card-bg: #ffffff;
+    --text: #1d1d1f;
+    --text-secondary: #6e6e73;
+    --accent: #0071e3;
+    --accent-dim: #e8f0fe;
+    --border: #e0e0e5;
+    --bar-bg: #f0f0f0;
+    --green: #34c759;
+    --orange: #ff9500;
+    --red: #ff3b30;
+    --purple: #af52de;
+    --teal: #5ac8fa;
+    --shadow: 0 1px 3px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.06);
+    --shadow-hover: 0 4px 12px rgba(0,0,0,.08), 0 2px 4px rgba(0,0,0,.04);
+    --transition: .25s cubic-bezier(.2, 0, 0, 1);
+    --stat-accent: #0071e3;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  .container { max-width: 880px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  /* Header */
+  .header {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 28px;
+  }
+  .header h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .header .date { font-size: 15px; color: var(--text-secondary); }
+
+  /* Tabs */
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 24px;
+    background: var(--bar-bg); border-radius: 10px; padding: 4px;
+  }
+  .tab {
+    flex: 1; padding: 10px 16px; text-align: center; font-size: 14px; font-weight: 500;
+    border-radius: 8px; cursor: pointer; transition: all var(--transition);
+    color: var(--text-secondary); border: none; background: transparent;
+    user-select: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    background: var(--card-bg); color: var(--text); box-shadow: var(--shadow);
+  }
+
+  /* Stat Cards */
+  .stat-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    margin-bottom: 32px;
+  }
+  .stat-card:first-child {
+    box-shadow: var(--shadow), inset 0 2px 0 var(--stat-accent);
+  }
+  .stat-card {
+    background: var(--card-bg); border-radius: 12px; padding: 20px 24px;
+    box-shadow: var(--shadow);
+    transition: box-shadow var(--transition), transform var(--transition);
+  }
+  .stat-card .label { font-size: 12px; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--text-secondary); margin-bottom: 6px; }
+  .stat-card .value { font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
+  .stat-card .value.total { color: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .stat-card:hover {
+      box-shadow: var(--shadow-hover);
+      transform: translateY(-2px);
+    }
+  }
+
+  /* Daily Chart */
+  .daily-chart {
+    background: var(--card-bg); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 20px 24px;
+    display: flex; align-items: flex-end; gap: 8px;
+    min-height: 120px;
+  }
+  .day-bar-wrap {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    gap: 6px; position: relative;
+  }
+  .day-bar {
+    width: 100%; border-radius: 4px 4px 0 0;
+    min-height: 4px; transition: height var(--transition);
+    cursor: pointer;
+  }
+  .day-bar:hover { opacity: .8; }
+  .day-label { font-size: 11px; color: var(--text-secondary); white-space: nowrap; text-align: center; }
+  .day-value { font-size: 11px; color: var(--text); font-weight: 500; }
+
+  /* Day Detail Modal */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(0,0,0,.4);
+    display: none; align-items: flex-start; justify-content: center;
+    z-index: 900; padding: 48px 16px; overflow-y: auto;
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .modal-mask.open { display: flex; }
+  .modal {
+    background: var(--card-bg); border-radius: 16px; width: 100%; max-width: 720px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden;
+    animation: modal-in .28s cubic-bezier(.2,0,0,1) both;
+  }
+  @media (prefers-reduced-motion: reduce) { .modal { animation: none; } }
+  @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 24px; border-bottom: 1px solid var(--border);
+  }
+  .modal-header h2 { font-size: 18px; font-weight: 600; }
+  .modal-header .sub { font-size: 13px; color: var(--text-secondary); margin-top: 2px; }
+  .modal-close {
+    width: 30px; height: 30px; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--bar-bg); color: var(--text-secondary); font-size: 16px; line-height: 1;
+    transition: all var(--transition);
+  }
+  .modal-close:hover { background: #e0e0e5; color: var(--text); }
+  .modal-body { padding: 16px 24px 24px; max-height: 70vh; overflow-y: auto; }
+  .modal-stat {
+    display: inline-flex; flex-direction: column; gap: 2px;
+    background: var(--accent-dim); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;
+  }
+  .modal-stat .label { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+  .modal-stat .value { font-size: 18px; font-weight: 600; color: var(--accent); }
+  /* App Table Section */
+  .section { margin-bottom: 32px; }
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .section-header h2 { font-size: 18px; font-weight: 600; }
+  .section-header .count { font-size: 13px; color: var(--text-secondary); }
+
+  .app-table {
+    background: var(--card-bg); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: hidden;
+    transition: opacity var(--transition);
+  }
+  .apps-note {
+    margin: 10px 4px 0; font-size: 12px; color: var(--text-secondary);
+    text-align: right;
+  }
+  .app-row {
+    display: flex; align-items: center; padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .app-row:last-child { border-bottom: none; }
+  .app-row.entering {
+    animation: row-enter .35s cubic-bezier(.2, 0, 0, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app-row.entering { animation: none; }
+  }
+  @keyframes row-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .app-rank { width: 32px; font-size: 13px; color: var(--text-secondary);
+    font-weight: 500; flex-shrink: 0; }
+  .app-rank.top { color: var(--accent); font-weight: 700; }
+  .app-icon {
+    width: 32px; height: 32px; border-radius: 7px; margin-right: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; color: #fff; flex-shrink: 0;
+    overflow: hidden; position: relative;
+  }
+  .app-icon img {
+    width: 100%; height: 100%; object-fit: contain;
+    position: absolute; inset: 0;
+  }
+  .app-icon.loaded {
+    background: transparent !important;
+    font-size: 0;
+  }
+  .app-info { flex: 1; min-width: 0; }
+  .app-name { font-size: 15px; font-weight: 500; margin-bottom: 2px; }
+  .app-bar-wrap { display: flex; align-items: center; gap: 10px; }
+  .app-bar {
+    flex: 1; height: 6px; background: var(--bar-bg);
+    border-radius: 3px; overflow: hidden;
+  }
+  .app-bar-fill { height: 100%; border-radius: 3px; transition: width var(--transition); }
+  .app-pct { font-size: 12px; color: var(--text-secondary); min-width: 44px; text-align: right; }
+  .app-duration {
+    font-size: 14px; font-weight: 500; color: var(--text);
+    margin-left: 16px; white-space: nowrap;
+  }
+  .app-arrow {
+    margin-left: 12px; flex-shrink: 0; width: 30px; height: 30px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: var(--text-secondary); cursor: pointer;
+    border-radius: 6px; transition: all var(--transition);
+  }
+  .app-arrow:hover { background: var(--accent-dim); color: var(--accent); }
+  .modal-pager {
+    display: flex; align-items: center; justify-content: center; gap: 16px;
+    padding: 14px 24px; border-top: 1px solid var(--border);
+  }
+  .pager-info { font-size: 13px; color: var(--text-secondary); }
+
+  .empty-state { padding: 40px 24px; text-align: center; color: var(--text-secondary); }
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+  .empty-state p { font-size: 15px; }
+
+  .app-table.refreshing { opacity: .6; }
+
+  /* Summary Card */
+  .summary-card {
+    background: var(--card-bg); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 24px;
+  }
+  .summary-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+  }
+  .summary-content {
+    font-size: 15px; line-height: 1.7; color: var(--text);
+    white-space: pre-wrap;
+  }
+  .summary-placeholder { color: var(--text-secondary); font-style: italic; }
+
+  /* Browsing History */
+  .content-views {
+    background: var(--card-bg); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .content-row {
+    display: flex; align-items: center; padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+  }
+  .content-row:last-child { border-bottom: none; }
+  .content-time {
+    font-size: 12px; color: var(--text-secondary);
+    font-family: "SF Mono", monospace; white-space: nowrap;
+    min-width: 56px;
+  }
+  .content-source {
+    font-size: 11px; background: var(--accent-dim);
+    color: var(--accent); padding: 2px 8px; border-radius: 4px;
+    white-space: nowrap; font-weight: 500;
+  }
+  .content-title {
+    font-size: 14px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    flex: 1;
+  }
+  .content-title a { color: var(--text); text-decoration: none; }
+  .content-title a:hover { color: var(--accent); }
+  .content-empty {
+    padding: 24px; text-align: center; color: var(--text-secondary); font-size: 14px;
+  }
+
+  /* Activity Feed (正在做什么) */
+  .activity-list {
+    background: var(--card-bg); border-radius: 12px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .activity-row {
+    display: flex; align-items: center; padding: 10px 20px;
+    border-bottom: 1px solid var(--border); gap: 12px;
+  }
+  .activity-row:last-child { border-bottom: none; }
+  .activity-icon {
+    width: 28px; height: 28px; border-radius: 6px; margin-right: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: #fff; flex-shrink: 0;
+    overflow: hidden; position: relative;
+  }
+  .activity-icon img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
+  .activity-icon.loaded { background: transparent !important; font-size: 0; }
+  .activity-time {
+    font-size: 12px; color: var(--text-secondary);
+    font-family: "SF Mono", monospace; white-space: nowrap; min-width: 56px;
+  }
+  .activity-main { flex: 1; min-width: 0; }
+  .activity-title {
+    font-size: 14px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .activity-title a { color: var(--text); text-decoration: none; }
+  .activity-title a:hover { color: var(--accent); }
+  .activity-meta {
+    display: flex; align-items: center; gap: 8px; margin-top: 2px;
+    font-size: 11px; color: var(--text-secondary);
+  }
+  .activity-badge {
+    font-size: 11px; padding: 1px 7px; border-radius: 4px; font-weight: 500;
+    background: var(--accent-dim); color: var(--accent);
+  }
+  .activity-domain { color: var(--text-secondary); }
+
+  /* Buttons */
+  .btn {
+    padding: 8px 16px; font-size: 13px; font-weight: 500;
+    border-radius: 8px; cursor: pointer; border: none;
+    transition: all var(--transition);
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff;
+  }
+  .btn-primary:hover { opacity: .85; }
+  .btn-primary:disabled { opacity: .5; cursor: default; }
+
+  .error-msg {
+    color: var(--red); font-size: 14px; padding: 12px 0;
+  }
+
+  /* Status Bar */
+  .status-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(255,255,255,.85); backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    padding: 10px 24px; font-size: 12px; color: var(--text-secondary);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--orange); flex-shrink: 0;
+    transition: background var(--transition);
+  }
+  .status-dot.live { background: var(--green); }
+  .status-dot.off { background: var(--red); }
+  .status-dot.pulse { animation: pulse-dot 1s ease-in-out infinite; }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .4; }
+  }
+
+  @media (max-width: 640px) {
+    .container { padding: 24px 16px 70px; }
+    .header h1 { font-size: 22px; }
+    .stat-row { grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat-card { padding: 16px; }
+    .stat-card .value { font-size: 18px; }
+    .app-row { padding: 12px 16px; }
+    .app-duration { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div class="header">
+    <h1>ni</h1>
+    <span class="date" id="header-date">--</span>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('daily')">今日</button>
+    <button class="tab" onclick="switchTab('weekly')">本周</button>
+  </div>
+
+  <!-- ============ DAILY VIEW ============ -->
+  <div id="daily-view">
+
+  <!-- Stats -->
+  <div class="stat-row" id="stat-row">
+    <div class="stat-card">
+      <div class="label">起始时间</div>
+      <div class="value" id="stat-start">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">当前时间</div>
+      <div class="value" id="stat-now">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">总使用时长</div>
+      <div class="value total" id="stat-total">--</div>
+    </div>
+  </div>
+
+  <!-- App Usage -->
+  <div class="section">
+    <div class="section-header">
+      <h2>应用使用排行</h2>
+      <span class="count" id="app-count"></span>
+    </div>
+    <div class="app-table" id="app-table"></div>
+  </div>
+
+  <!-- AI Summary -->
+  <div class="section">
+    <div class="section-header">
+      <h2>&#x1F916; AI 日报总结</h2>
+    </div>
+    <div class="summary-card">
+      <div class="summary-header">
+        <button class="btn btn-primary" id="btn-summary" onclick="generateSummary()">
+          &#x2728; 生成总结
+        </button>
+      </div>
+      <div class="summary-content" id="summary-content">
+        <span class="summary-placeholder">点击「生成总结」让 AI 帮你回顾这一天</span>
+      </div>
+    </div>
+  </div>
+
+  </div>  <!-- end daily-view -->
+
+  <!-- ============ WEEKLY VIEW ============ -->
+  <div id="weekly-view" style="display:none">
+
+    <div class="stat-row" style="margin-bottom:12px">
+      <div class="stat-card">
+        <div class="label">本周总时长</div>
+        <div class="value total" id="weekly-total">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">使用天数</div>
+        <div class="value" id="weekly-days">--</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">日均使用</div>
+        <div class="value" id="weekly-avg">--</div>
+      </div>
+    </div>
+
+    <!-- Day Breakdown -->
+    <div class="section">
+      <div class="section-header">
+        <h2>&#x1F4C5; 每日趋势</h2>
+      </div>
+      <div class="daily-chart" id="daily-chart"></div>
+    </div>
+
+    <!-- Weekly App Usage -->
+    <div class="section">
+      <div class="section-header">
+        <h2>应用使用排行（周）</h2>
+        <span class="count" id="weekly-app-count"></span>
+      </div>
+      <div class="app-table" id="weekly-app-table"></div>
+      <div class="apps-note">使用时间小于一分钟的不做展示</div>
+    </div>
+
+    <!-- Weekly Summary -->
+    <div class="section">
+      <div class="section-header">
+        <h2>&#x1F916; AI 周报总结</h2>
+      </div>
+      <div class="summary-card">
+      <div class="summary-header">
+        <button class="btn btn-primary" id="btn-weekly-summary" onclick="generateWeeklySummary()">
+            &#x2728; 生成周报
+          </button>
+        </div>
+        <div class="summary-content" id="weekly-summary-content">
+          <span class="summary-placeholder">点击「生成周报」让 AI 回顾你这一周</span>
+        </div>
+      </div>
+    </div>
+
+  </div>  <!-- end weekly-view -->
+
+  <!-- Day Detail Modal -->
+  <div class="modal-mask" id="day-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="day-modal-title">--</h2>
+          <div class="sub" id="day-modal-sub"></div>
+        </div>
+        <button class="modal-close" onclick="closeDayDetail()" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body" id="day-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- App Detail Modal -->
+  <div class="modal-mask" id="app-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="app-modal-title">--</h2>
+          <div class="sub" id="app-modal-sub"></div>
+        </div>
+        <button class="modal-close" onclick="closeAppDetail()" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body" id="app-modal-body"></div>
+      <div class="modal-pager" id="app-modal-pager"></div>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar">
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-text">--</span>
+    <span style="margin-left:auto;font-size:11px;color:var(--accent);">v2</span>
+  </div>
+
+</div>  <!-- end container -->
+
+<script>
+const BAR_COLORS = [
+  '#0071e3', '#5856d6', '#af52de', '#ff2d55', '#ff9500',
+  '#ffcc00', '#34c759', '#5ac8fa', '#007aff', '#64d2ff',
+];
+
+function getColor(i) { return BAR_COLORS[i % BAR_COLORS.length]; }
+var isLive = false;
+var currentTab = 'daily';
+
+// ── Tab switching ──
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab').forEach(function(t) {
+    t.classList.toggle('active', (tab === 'daily' && t.textContent.trim() === '\u4eca\u65e5') ||
+                                (tab === 'weekly' && t.textContent.trim() === '\u672c\u5468'));
+  });
+  if (tab === 'daily') {
+    document.getElementById('daily-view').style.display = '';
+    document.getElementById('weekly-view').style.display = 'none';
+    setStatus(isLive);
+  } else {
+    document.getElementById('daily-view').style.display = 'none';
+    document.getElementById('weekly-view').style.display = '';
+    document.getElementById('status-dot').className = 'status-dot live';
+    document.getElementById('status-text').textContent = '\u672c\u5468\u7edf\u8ba1';
+    loadWeeklyData();
+  }
+}
+
+// ── Daily ──
+async function loadData() {
+  document.getElementById('app-table').classList.add('refreshing');
+  document.getElementById('status-dot').classList.add('pulse');
+  try {
+    const resp = await fetch('/api/today');
+    if (!resp.ok) throw new Error('Server error');
+    const data = await resp.json();
+    if (data.error) { renderEmpty(data.error); return; }
+    renderDashboard(data);
+  } catch (e) {
+    renderEmpty('\u65e0\u6cd5\u8fde\u63a5\u5230\u670d\u52a1\uff0c\u8bf7\u786e\u8ba4 server.py \u5df2\u542f\u52a8');
+  } finally {
+    document.getElementById('app-table').classList.remove('refreshing');
+    document.getElementById('status-dot').classList.remove('pulse');
+  }
+}
+
+function renderDashboard(data) {
+  document.getElementById('header-date').textContent = data.date;
+  document.getElementById('stat-start').textContent = data.start_time.slice(11, 19);
+  document.getElementById('stat-now').textContent = data.current_time.slice(11, 19);
+  document.getElementById('stat-total').textContent = data.total_duration;
+  document.getElementById('app-count').textContent = '\u5171 ' + data.apps.length + ' \u4e2a\u5e94\u7528';
+
+  const table = document.getElementById('app-table');
+  table.innerHTML = data.apps.map(function(app, i) {
+    return '<div class="app-row entering" style="animation-delay:' + (i * 30) + 'ms">' +
+      '<span class="app-rank ' + (i < 3 ? 'top' : '') + '">' + (i + 1) + '</span>' +
+      '<div class="app-icon" data-app="' + escapeHtml(app.icon_name || app.name) + '" data-color="' + getColor(i) + '" data-letter="' + app.name.charAt(0) + '" style="background:' + getColor(i) + '">' + app.name.charAt(0) + '</div>' +
+      '<div class="app-info">' +
+        '<div class="app-name">' + escapeHtml(app.name) + '</div>' +
+        '<div class="app-bar-wrap">' +
+          '<div class="app-bar">' +
+            '<div class="app-bar-fill" style="width:' + app.percentage + '%;background:' + getColor(i) + '"></div>' +
+          '</div>' +
+          '<span class="app-pct">' + app.percentage + '%</span>' +
+        '</div>' +
+      '</div>' +
+      '<span class="app-duration">' + app.duration + '</span>' +
+      '<span class="app-arrow" data-detail-name="' + escapeHtml(app.icon_name || app.name) + '" data-detail-date="' + escapeHtml(data.date) + '" title="查看使用详情">&#x203A;</span>' +
+      '</div>';
+  }).join('');
+
+  table.querySelectorAll('.app-arrow').forEach(function(el) {
+    el.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openAppDetail(el.getAttribute('data-detail-name'), el.getAttribute('data-detail-date'));
+    });
+  });
+
+  if (data.stale) { setStatus(false, true); } else { setStatus(true); }
+  loadAppIcons();
+}
+
+function renderEmpty(msg) {
+  document.getElementById('header-date').textContent = '--';
+  document.getElementById('stat-start').textContent = '--';
+  document.getElementById('stat-now').textContent = '--';
+  document.getElementById('stat-total').textContent = '--';
+  document.getElementById('app-count').textContent = '';
+  document.getElementById('app-table').innerHTML = '<div class="empty-state"><div class="icon">&#x1F4ED;</div><p>' + escapeHtml(msg) + '</p></div>';
+  setStatus(false);
+}
+
+function setStatus(live, stale) {
+  isLive = live;
+  var dot = document.getElementById('status-dot');
+  var txt = document.getElementById('status-text');
+  if (stale) {
+    dot.className = 'status-dot off';
+    txt.textContent = '⚠️ 数据已停止更新（追踪器可能已退出，请重启 tracker.py）';
+    return;
+  }
+  dot.className = 'status-dot ' + (live ? 'live' : 'off');
+  txt.textContent = live ? '\u8ffd\u8e2a\u5668\u8fd0\u884c\u4e2d \u00b7 \u6bcf30\u79d2\u81ea\u52a8\u5237\u65b0' : '\u8ffd\u8e2a\u5668\u672a\u542f\u52a8\u6216\u6682\u65e0\u6570\u636e';
+}
+
+async function generateSummary() {
+  var btn = document.getElementById('btn-summary');
+  var content = document.getElementById('summary-content');
+  btn.disabled = true;
+  btn.textContent = '\u23f3 \u751f\u6210\u4e2d...';
+  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 DeepSeek \u5206\u6790...</span>';
+  try {
+    var resp = await fetch('/api/summary', { method: 'POST' });
+    var data = await resp.json();
+    if (data.error) {
+      content.innerHTML = '<div class="error-msg">' + escapeHtml(data.error) + '</div>';
+    } else {
+      content.textContent = data.summary;
+    }
+  } catch (e) {
+    content.innerHTML = '<div class="error-msg">\u7f51\u7edc\u8bf7\u6c42\u5931\u8d25: ' + escapeHtml(e.message) + '</div>';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '\u2728 \u751f\u6210\u603b\u7ed3';
+  }
+}
+
+// ── Weekly ──
+async function loadWeeklyData() {
+  var table = document.getElementById('weekly-app-table');
+  table.innerHTML = '<div class="empty-state"><p>\u52a0\u8f7d\u4e2d...</p></div>';
+  try {
+    var resp = await fetch('/api/weekly');
+    if (!resp.ok) throw new Error('Server error');
+    var data = await resp.json();
+    if (data.error) {
+      table.innerHTML = '<div class="empty-state"><p>' + escapeHtml(data.error) + '</p></div>';
+      return;
+    }
+    renderWeekly(data);
+  } catch (e) {
+    table.innerHTML = '<div class="empty-state"><p>\u6570\u636e\u52a0\u8f7d\u5931\u8d25: ' + escapeHtml(e.message) + '</p></div>';
+  }
+}
+
+function renderWeekly(data) {
+  // Stats
+  document.getElementById('weekly-total').textContent = data.total_duration;
+  document.getElementById('weekly-days').textContent = data.days.length + ' \u5929';
+  var avg = Math.round(data.total_seconds / data.days.length);
+  var hh = Math.floor(avg / 3600);
+  var mm = Math.floor((avg % 3600) / 60);
+  document.getElementById('weekly-avg').textContent = (hh > 0 ? hh + 'h ' : '') + mm + 'm';
+
+  document.getElementById('weekly-app-count').textContent = '\u5171 ' + data.app_count + ' \u4e2a\u5e94\u7528';
+
+  // Day chart
+  var maxSec = 0;
+  data.daily_breakdown.forEach(function(d) { if (d.total_seconds > maxSec) maxSec = d.total_seconds; });
+  var chart = document.getElementById('daily-chart');
+  chart.innerHTML = data.daily_breakdown.reverse().map(function(d) {
+    var pct = maxSec > 0 ? (d.total_seconds / maxSec * 100) : 0;
+    var dayNames = ['\u65e5', '\u4e00', '\u4e8c', '\u4e09', '\u56db', '\u4e94', '\u516d'];
+    return '<div class="day-bar-wrap" data-date="' + d.date + '">' +
+      '<div class="day-value">' + d.total_duration + '</div>' +
+      '<div class="day-bar" style="height:' + Math.max(pct, 4) + '%;background:#0071e3;"></div>' +
+      '<div class="day-label">' + d.date.slice(5) + '<br>\u5468' + dayNames[new Date(d.date).getDay()] + '</div>' +
+      '</div>';
+  }).join('');
+
+  chart.querySelectorAll('.day-bar-wrap').forEach(function(el) {
+    el.style.cursor = 'pointer';
+    el.addEventListener('click', function() { openDayDetail(el.dataset.date); });
+  });
+
+  // Apps
+  var table = document.getElementById('weekly-app-table');
+  var today = todayStr();
+  table.innerHTML = data.apps.map(function(app, i) {
+    return '<div class="app-row entering" style="animation-delay:' + (i * 30) + 'ms">' +
+      '<span class="app-rank ' + (i < 3 ? 'top' : '') + '">' + (i + 1) + '</span>' +
+      '<div class="app-icon" data-app="' + escapeHtml(app.icon_name || app.name) + '" data-color="' + getColor(i) + '" data-letter="' + app.name.charAt(0) + '" style="background:' + getColor(i) + '">' + app.name.charAt(0) + '</div>' +
+      '<div class="app-info">' +
+        '<div class="app-name">' + escapeHtml(app.name) + '</div>' +
+        '<div class="app-bar-wrap">' +
+          '<div class="app-bar">' +
+            '<div class="app-bar-fill" style="width:' + app.percentage + '%;background:' + getColor(i) + '"></div>' +
+          '</div>' +
+          '<span class="app-pct">' + app.percentage + '%</span>' +
+        '</div>' +
+      '</div>' +
+      '<span class="app-duration">' + app.duration + '</span>' +
+      '<span class="app-arrow" data-detail-name="' + escapeHtml(app.icon_name || app.name) + '" data-detail-date="' + today + '" title="查看使用详情">&#x203A;</span>' +
+      '</div>';
+  }).join('');
+  table.querySelectorAll('.app-arrow').forEach(function(el) {
+    el.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openAppDetail(el.getAttribute('data-detail-name'), el.getAttribute('data-detail-date'));
+    });
+  });
+  loadAppIcons();
+}
+
+async function generateWeeklySummary() {
+  var btn = document.getElementById('btn-weekly-summary');
+  var content = document.getElementById('weekly-summary-content');
+  btn.disabled = true;
+  btn.textContent = '\u23f3 \u751f\u6210\u4e2d...';
+  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 DeepSeek \u5206\u6790...</span>';
+  try {
+    var resp = await fetch('/api/weekly/summary', { method: 'POST' });
+    var data = await resp.json();
+    if (data.error) {
+      content.innerHTML = '<div class="error-msg">' + escapeHtml(data.error) + '</div>';
+    } else {
+      content.textContent = data.summary;
+    }
+  } catch (e) {
+    content.innerHTML = '<div class="error-msg">\u7f51\u7edc\u8bf7\u6c42\u5931\u8d25: ' + escapeHtml(e.message) + '</div>';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '\u2728 \u751f\u6210\u5468\u62a5';
+  }
+}
+
+// ── Day Detail (本周某天下钻) ──
+async function openDayDetail(date) {
+  var mask = document.getElementById('day-modal');
+  mask.classList.add('open');
+  document.getElementById('day-modal-title').textContent = date;
+  document.getElementById('day-modal-sub').textContent = '加载中...';
+  document.getElementById('day-modal-body').innerHTML = '<div class="empty-state"><p>加载中...</p></div>';
+  try {
+    var resp = await fetch('/api/day/' + date);
+    var data = await resp.json();
+    if (data.error) {
+      document.getElementById('day-modal-sub').textContent = '';
+      document.getElementById('day-modal-body').innerHTML = '<div class="empty-state"><p>' + escapeHtml(data.error) + '</p></div>';
+      return;
+    }
+    var dayNames = ['日','一','二','三','四','五','六'];
+    var wd = dayNames[new Date(data.date).getDay()];
+    document.getElementById('day-modal-sub').textContent = '周' + wd + (data.start_time ? '  ·  开机 ' + data.start_time.slice(11) : '');
+    var html = '<div class="modal-stat"><span class="label">总使用时长</span><span class="value">' + data.total_duration + '</span></div>';
+    html += '<div class="section-header" style="margin:8px 0 12px"><h2>应用使用排行</h2><span class="count">共 ' + data.app_count + ' 个应用</span></div>';
+    html += '<div class="app-table" id="day-modal-apps"></div>';
+    document.getElementById('day-modal-body').innerHTML = html;
+    var table = document.getElementById('day-modal-apps');
+    table.innerHTML = data.apps.map(function(app, i) {
+      return '<div class="app-row entering" style="animation-delay:' + (i*30) + 'ms">' +
+        '<span class="app-rank ' + (i<3?'top':'') + '">' + (i+1) + '</span>' +
+        '<div class="app-icon" data-app="' + escapeHtml(app.icon_name || app.name) + '" data-color="' + getColor(i) + '" data-letter="' + app.name.charAt(0) + '" style="background:' + getColor(i) + '">' + app.name.charAt(0) + '</div>' +
+        '<div class="app-info"><div class="app-name">' + escapeHtml(app.name) + '</div>' +
+        '<div class="app-bar-wrap"><div class="app-bar"><div class="app-bar-fill" style="width:' + app.percentage + '%;background:' + getColor(i) + '"></div></div>' +
+        '<span class="app-pct">' + app.percentage + '%</span></div></div>' +
+        '<span class="app-duration">' + app.duration + '</span>' +
+        '<span class="app-arrow" data-detail-name="' + escapeHtml(app.icon_name || app.name) + '" data-detail-date="' + escapeHtml(data.date) + '" title="查看使用详情">&#x203A;</span>' +
+        '</div>';
+    }).join('');
+    table.querySelectorAll('.app-arrow').forEach(function(el) {
+      el.addEventListener('click', function(e) {
+        e.stopPropagation();
+        openAppDetail(el.getAttribute('data-detail-name'), el.getAttribute('data-detail-date'));
+      });
+    });
+    loadAppIcons();
+    if (data.activities && data.activities.length) {
+      var a2 = '<div class="section-header" style="margin:18px 0 12px"><h2>🔍 当日活动内容</h2><span class="count">共 ' + data.activities.length + ' 条</span></div>';
+      a2 += '<div class="activity-list" id="day-modal-activity-list"></div>';
+      document.getElementById('day-modal-body').insertAdjacentHTML('beforeend', a2);
+      renderActivityFeed(data.activities, 'day-modal-activity-list', 'day-modal-activity-count', 'day-modal-activity-section');
+      loadAppIcons();
+    }
+  } catch (e) {
+    document.getElementById('day-modal-sub').textContent = '';
+    document.getElementById('day-modal-body').innerHTML = '<div class="empty-state"><p>加载失败: ' + escapeHtml(e.message) + '</p></div>';
+  }
+}
+
+function closeDayDetail() {
+  document.getElementById('day-modal').classList.remove('open');
+}
+
+// ── Shared ──
+function activityRowHtml(a, i) {
+  var titleHtml = escapeHtml(a.title || (a.domain || '未知内容'));
+  if (a.url) {
+    titleHtml = '<a href="' + escapeHtml(a.url) + '" target="_blank" rel="noopener">' + titleHtml + '</a>';
+  }
+  var badge = (a.type === 'web') ? '网页' : '应用';
+  var meta = '<span class="activity-badge">' + badge + '</span>';
+  if (a.domain) meta += '<span class="activity-domain">' + escapeHtml(a.domain) + '</span>';
+  var iconName = a.icon_name || a.app;
+  var letter = escapeHtml((a.app || '?').charAt(0));
+  return '<div class="activity-row" style="animation-delay:' + (i * 15) + 'ms">' +
+    '<span class="activity-time">' + escapeHtml(a.time || '') + '</span>' +
+    '<div class="activity-icon" data-app="' + escapeHtml(iconName) + '" data-color="' + getColor(i) + '" data-letter="' + letter + '" style="background:' + getColor(i) + '">' + letter + '</div>' +
+    '<div class="activity-main">' +
+      '<div class="activity-title">' + titleHtml + '</div>' +
+      '<div class="activity-meta">' + meta + '</div>' +
+    '</div>' +
+    '</div>';
+}
+
+function renderActivityFeed(activities, containerId, countId, sectionId) {
+  var section = document.getElementById(sectionId);
+  var container = document.getElementById(containerId);
+  var count = document.getElementById(countId);
+  if (!activities || activities.length === 0) {
+    if (section) section.style.display = 'none';
+    return;
+  }
+  section.style.display = '';
+  count.textContent = '共 ' + activities.length + ' 条';
+  container.innerHTML = activities.map(function(a, i) { return activityRowHtml(a, i); }).join('');
+}
+
+function escapeHtml(s) {
+  var d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function loadAppIcons() {
+  document.querySelectorAll(".app-icon:not(.loaded)").forEach(function(el) {
+    var appName = el.getAttribute("data-app");
+    var color = el.getAttribute("data-color");
+    var letter = el.getAttribute("data-letter");
+    if (!appName) return;
+    if (el.getAttribute("data-loading")) return;
+    el.setAttribute("data-loading", "1");
+    var img = new Image();
+    img.onload = function() {
+      el.textContent = "";
+      el.appendChild(this);
+      el.classList.add("loaded");
+      el.removeAttribute("data-loading");
+    };
+    img.onerror = function() {
+      el.textContent = letter;
+      el.style.background = color;
+      el.removeAttribute("data-loading");
+    };
+    img.style.cssText = "width:100%;height:100%;object-fit:contain;display:block;";
+    img.src = "/api/icon/" + encodeURIComponent(appName);
+  });
+}
+
+// ── App Detail (按应用查看使用详情) ──
+var appDetailState = { name: '', date: '', page: 1 };
+
+function todayStr() {
+  var d = new Date();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return d.getFullYear() + '-' + m + '-' + day;
+}
+
+async function openAppDetail(name, date, page) {
+  appDetailState.name = name;
+  appDetailState.date = date || todayStr();
+  appDetailState.page = page || 1;
+  var mask = document.getElementById('app-modal');
+  mask.classList.add('open');
+  document.getElementById('app-modal-title').textContent = '「' + name + '」使用详情';
+  document.getElementById('app-modal-sub').textContent = appDetailState.date + '（仅保留当天记录）';
+  document.getElementById('app-modal-body').innerHTML = '<div class="empty-state"><p>加载中...</p></div>';
+  document.getElementById('app-modal-pager').innerHTML = '';
+  try {
+    var url = '/api/app/' + encodeURIComponent(name) + '?date=' + encodeURIComponent(appDetailState.date) + '&page=' + appDetailState.page;
+    var resp = await fetch(url);
+    var data = await resp.json();
+    if (data.error) {
+      document.getElementById('app-modal-body').innerHTML = '<div class="empty-state"><p>' + escapeHtml(data.error) + '</p></div>';
+      return;
+    }
+    var items = data.items || [];
+    if (!items.length) {
+      document.getElementById('app-modal-body').innerHTML = '<div class="activity-list"><div class="content-empty">该应用当天暂无详细使用记录</div></div>';
+    } else {
+      document.getElementById('app-modal-body').innerHTML = '<div class="activity-list">' + items.map(function(a, i) { return activityRowHtml(a, i); }).join('') + '</div>';
+    }
+    loadAppIcons();
+    renderAppPager(data.page, data.total_pages, data.total);
+  } catch (e) {
+    document.getElementById('app-modal-body').innerHTML = '<div class="empty-state"><p>加载失败: ' + escapeHtml(e.message) + '</p></div>';
+  }
+}
+
+function closeAppDetail() {
+  document.getElementById('app-modal').classList.remove('open');
+}
+
+function renderAppPager(page, totalPages, total) {
+  var p = document.getElementById('app-modal-pager');
+  if (!totalPages || totalPages <= 1) {
+    p.innerHTML = '<span class="pager-info">共 ' + total + ' 条（仅保留当天）</span>';
+    return;
+  }
+  var prevDisabled = page <= 1 ? 'disabled' : '';
+  var nextDisabled = page >= totalPages ? 'disabled' : '';
+  p.innerHTML =
+    '<button class="btn" ' + prevDisabled + ' onclick="openAppDetail(appDetailState.name, appDetailState.date, ' + (page - 1) + ')">上一页</button>' +
+    '<span class="pager-info">第 ' + page + ' / ' + totalPages + ' 页 · 共 ' + total + ' 条</span>' +
+    '<button class="btn" ' + nextDisabled + ' onclick="openAppDetail(appDetailState.name, appDetailState.date, ' + (page + 1) + ')">下一页</button>';
+}
+
+// ── Init ──
+document.addEventListener("DOMContentLoaded", function() {
+  loadData();
+  setInterval(loadData, 30000);
+  document.getElementById('day-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeDayDetail();
+  });
+  document.getElementById('app-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeAppDetail();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') { closeDayDetail(); closeAppDetail(); }
+  });
+  var retryCount = 0;
+  var iconRetry = setInterval(function() {
+    loadAppIcons();
+    retryCount++;
+    if (retryCount >= 20) clearInterval(iconRetry);
+  }, 1000);
+});
+</script>
+</body>
+</html>
