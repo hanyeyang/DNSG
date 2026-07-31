@@ -713,6 +713,7 @@ def cleanup_tracker(proc):
 
 if __name__ == "__main__":
     DATA_DIR.mkdir(exist_ok=True)
+    ICON_CACHE.mkdir(parents=True, exist_ok=True)
     tracker_proc = start_tracker()
     time.sleep(3)
     try:
