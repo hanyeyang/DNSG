@@ -53,7 +53,11 @@ getcwd: cannot access parent directories: Operation not permitted
 
 ## 🔑 API Key 配置（DeepSeek）
 
-AI 总结功能需要 DeepSeek API Key。**千万不要把密钥写进代码**。
+AI 总结功能通过 DeepSeek 的大模型接口生成，需要你**自己**的 DeepSeek API Key。
+
+> **关于密钥安全（说清楚）：** 本仓库**不含任何密钥**——代码从本地 `.env` 读取 key（`server.py` 里是 `os.getenv("DEEPSEEK_API_KEY", "")`），而 `.env` 已被 `.gitignore` 排除、从未进过 git。所以：
+> - 别人把代码下载下来，得到的是**零密钥**的源码，只能填自己的 key，动不了你的；
+> - 这条提醒是给**开发者 / 贡献者**的：千万别把自己的 key 硬编码进 `server.py` 再提交，否则一 push 就泄露。
 
 1. 复制模板并填入你的 Key：
    ```bash
@@ -64,6 +68,8 @@ AI 总结功能需要 DeepSeek API Key。**千万不要把密钥写进代码**�
    DEEPSEEK_API_KEY=sk-你的密钥
    ```
 3. `server.py` 会通过 `python-dotenv` 自动读取 `.env`，不填则 AI 总结功能返回友好提示、不影响其他功能。
+
+> **当前仅支持 DeepSeek**：代码固定调用 `https://api.deepseek.com/v1/chat/completions`，模型为 `deepseek-v4-flash`。若想换用 OpenAI / 通义 / 其他大模型，需要自行修改 `server.py` 里的 API 地址与模型名——不是换个 key 就能通用的。
 
 ---
 
