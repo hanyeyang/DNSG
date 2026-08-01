@@ -101,49 +101,87 @@ def capture_activity(current_app):
 # 注：B 站浏览记录(content_views) 已废弃；B 站客户端视频名经 capture_activity 的窗口标题进入 activities。
 
 
+# Bundle ID → 规范应用名。飞书、微信等均为 Electron 内核，显示名会串台，
+# 用 bundle ID 才能稳定区分（com.feishu.* = 飞书，com.tencent.xinWeChat = 微信）。
+BUNDLE_APP_MAP = {
+    "com.feishu.lark.macx": "Feishu",
+    "com.feishu.lark.xxx": "Feishu",
+    "com.lark.pc": "Feishu",
+    "com.tencent.xinWeChat": "WeChat",
+    "com.tencent.WeWorkMac": "WeCom",
+    "com.tencent.qq": "QQ",
+}
+
+
+def _bundle_to_app(bid):
+    """把 bundle ID 解析成规范应用名（模糊匹配，避免版本号变化导致失效）。"""
+    if not bid:
+        return None
+    b = bid.lower()
+    if "feishu" in b or "lark" in b:
+        return "Feishu"
+    if "xinwechat" in b or "wechat" in b:
+        return "WeChat"
+    if "wework" in b:
+        return "WeCom"
+    if b == "qq" or b.endswith(".qq"):
+        return "QQ"
+    return BUNDLE_APP_MAP.get(bid)
+
+
+def _resolve_app_from_block(block):
+    """从 `lsappinfo front` 的输出稳定解析前台应用。
+
+    飞书、微信都是 Electron 应用，显示名极易串台；这里始终优先用 bundle ID 判定，
+    杜绝把飞书记成微信。整段只解析『当前前台这一个 app』，不做跨 app 正则。
+    """
+    if not block:
+        return None
+    disp = None
+    mm = re.search(r'"LSDisplayName"\s*=\s*"([^"]+)"', block)
+    if mm:
+        disp = mm.group(1)
+    bid = None
+    bm = re.search(r'"CFBundleIdentifier"\s*=\s*"([^"]+)"', block)
+    if bm:
+        bid = bm.group(1)
+    # bundle ID 最可靠，优先采用
+    bname = _bundle_to_app(bid)
+    if bname:
+        return bname
+    if disp and disp != "Electron":
+        return disp
+    if disp:
+        return disp
+    if bid:
+        return bid.split(".")[-1].capitalize()
+    return None
+
+
 def get_active_app():
-    # 1. osascript（需要辅助功能授权；launchd 下通常被 TCC 拦截，返回 None）
+    # 主用 lsappinfo front：无需辅助功能授权、launchd 后台下可用，
+    # 且能通过 bundle ID 稳定区分 Electron 应用（飞书 / 微信不会串台）
+    try:
+        out = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=5).stdout
+        name = _resolve_app_from_block(out)
+        if name:
+            return name
+    except Exception:
+        pass
+    # 兜底 osascript（需要辅助功能授权；返回通用名 Electron 时不采纳，避免误记）
     try:
         result = subprocess.run(
             ["osascript", "-e",
              'tell application "System Events" to get name of first application process whose frontmost is true'],
             capture_output=True, text=True, timeout=5,
         )
-        if result.returncode == 0 and result.stdout.strip():
-            return _resolve_if_electron(result.stdout.strip())
-    except Exception:
-        pass
-    # 2. lsappinfo front（无需辅助功能授权，launchd 下可用）
-    try:
-        result = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=5)
         if result.returncode == 0:
-            for line in result.stdout.split("\n"):
-                if "name" in line.lower() and "bundle" not in line.lower():
-                    parts = line.split("=")
-                    if len(parts) > 1:
-                        return _resolve_if_electron(parts[-1].strip().strip('"'))
+            n = result.stdout.strip()
+            if n and n != "Electron":
+                return n
     except Exception:
         pass
     return None
-
-
-def _resolve_if_electron(name):
-    """Electron 类应用进程名是通用的 'Electron'，用其 bundleID 反查真实应用名（如 WorkBuddy）."""
-    if not name or name == "Electron":
-        try:
-            out = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=5).stdout
-            m = re.search(r'"CFBundleIdentifier"\s*=\s*"([^"]+)"', out) or \
-                re.search(r'"bundleID"\s*=\s*"([^"]+)"', out)
-            if m:
-                bid = m.group(1)
-                r = subprocess.run(["lsappinfo", "info", "-only", "LSDisplayName", bid],
-                                   capture_output=True, text=True, timeout=5).stdout
-                mm = re.search(r'"LSDisplayName"\s*=\s*"([^"]+)"', r)
-                if mm and mm.group(1) and mm.group(1) != "Electron":
-                    return mm.group(1)
-        except Exception:
-            pass
-    return name
 
 
 def get_today_file():
