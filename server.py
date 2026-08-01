@@ -518,6 +518,7 @@ def api_app_activities(name):
 def api_weekly_summary():
     today = datetime.now()
     all_activities = []
+    all_idle_periods = []
     all_apps = {}
     has_data = False
 
@@ -532,6 +533,8 @@ def api_weekly_summary():
                 all_apps[key] = all_apps.get(key, 0) + secs
             for act in data.get("activities", []):
                 all_activities.append(act)
+            for p in data.get("idle_periods", []):
+                all_idle_periods.append(p)
 
     if not has_data:
         return jsonify({"error": "过去 7 天暂无使用数据，无法生成总结"})
@@ -561,6 +564,15 @@ def api_weekly_summary():
         if alines:
             report_lines.append("- 📝 本周活动内容（节选）:")
             report_lines.extend(alines)
+    if all_idle_periods:
+        ilines = []
+        for p in all_idle_periods[-25:]:
+            start_t = p.get("start", "")[11:16]
+            end_t = p.get("end", "")[11:16]
+            ilines.append(f"  · {start_t}-{end_t} ({format_duration(p.get('duration', 0))}): {p.get('label', '')}")
+        if ilines:
+            report_lines.append("- 💤 离开电脑的时段（可能在休息/做实体工作）:")
+            report_lines.extend(ilines)
     report_text = "\n".join(report_lines)
 
     try:
@@ -576,12 +588,15 @@ def api_weekly_summary():
                     {
                         "role": "system",
                         "content": (
-                            "你是一个温柔、有洞察力的个人效率助手。用户会给你一份过去一周的电脑使用周报。"
+                            "你是一个温柔、有洞察力的个人效率助手。用户会给你一份过去一周的电脑使用周报，"
+                            "包含各应用使用时长、具体的网页/窗口活动内容，以及“离开电脑的时段”（用户可能在休息、运动、吃饭、开会或做实体工作）。"
                             "请你用简洁但温暖的语气总结这一周："
                             "1) 概括这周的主要活动节奏（工作、娱乐、学习等）；"
-                            "2) 对比每天的使用模式，指出有意思的趋势或变化；"
-                            "3) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
-                            "请用中文回复，控制在 250 字以内。"
+                            "2) 结合具体的网页/窗口内容，指出用户关注的兴趣方向或重点；"
+                            "3) 关注“离开电脑的时段”：结合用户自己的标注给予人性化解读，肯定合理的休息节奏，不要误判为低效；"
+                            "4) 对比每天的使用模式，指出有意思的趋势或变化；"
+                            "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
+                            "请用中文回复，控制在 280 字以内。"
                         ),
                     },
                     {
@@ -640,6 +655,13 @@ def api_summary():
         if alines:
             report_lines.append("- 📝 今日活动内容（最近）:")
             report_lines.extend(alines)
+    idle_periods = data.get("idle_periods", [])
+    if idle_periods:
+        report_lines.append("- 💤 离开电脑的时段（你可能在休息或做实体工作）:")
+        for p in idle_periods[-15:]:
+            start_t = p.get("start", "")[11:16]
+            end_t = p.get("end", "")[11:16]
+            report_lines.append(f"  · {start_t}-{end_t} ({format_duration(p.get('duration', 0))}): {p.get('label', '')}")
     report_text = "\n".join(report_lines)
 
     try:
@@ -657,13 +679,14 @@ def api_summary():
                         "content": (
                             "你是一个温柔、有洞察力的个人效率助手。用户会给你一份每日电脑使用报告，"
                             "包含当天各应用的使用时长排行，以及“正在做什么”里记录的具体活动内容"
-                            "（浏览的网页、使用的软件窗口等）。"
+                            "（浏览的网页、使用的软件窗口等），还有“离开电脑的时段”（你可能在休息、运动、吃饭、开会或做实体工作）。"
                             "请你用简洁但温暖的语气总结这一天："
                             "1) 概括今天的主要活动类型（工作、娱乐、学习等）；"
-                            "2) 结合“正在做什么”里的具体内容，指出关注的兴趣方向或重点；"
-                            "3) 指出值得注意的使用模式或亮点；"
-                            "4) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
-                            "请用中文回复，控制在200字以内。"
+                            "2) 结合“正在做什么”里的具体网页/窗口内容，指出用户关注的兴趣方向或重点；"
+                            "3) 关注“离开电脑的时段”：这些时段用户没有操作电脑，可能在休息或做实体工作，请结合用户自己的标注给予人性化解读，适当肯定休息节奏，不要误判为低效；"
+                            "4) 指出值得注意的使用模式或亮点；"
+                            "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
+                            "请用中文回复，控制在220字以内。"
                         ),
                     },
                     {
