@@ -368,6 +368,13 @@ def _read_data_file(date_str):
     return None
 
 
+def save_day_data(date_str, data):
+    """写回指定日期的使用数据."""
+    filepath = DATA_DIR / f"usage_{date_str}.json"
+    with open(filepath, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+
 @app.route("/api/weekly")
 def api_weekly():
     today = datetime.now()
@@ -564,9 +571,10 @@ def api_weekly_summary():
         if alines:
             report_lines.append("- 📝 本周活动内容（节选）:")
             report_lines.extend(alines)
-    if all_idle_periods:
+    shown_idle = [p for p in all_idle_periods if p.get("label")]
+    if shown_idle:
         ilines = []
-        for p in all_idle_periods[-25:]:
+        for p in shown_idle[-25:]:
             start_t = p.get("start", "")[11:16]
             end_t = p.get("end", "")[11:16]
             ilines.append(f"  · {start_t}-{end_t} ({format_duration(p.get('duration', 0))}): {p.get('label', '')}")
@@ -655,7 +663,7 @@ def api_summary():
         if alines:
             report_lines.append("- 📝 今日活动内容（最近）:")
             report_lines.extend(alines)
-    idle_periods = data.get("idle_periods", [])
+    idle_periods = [p for p in data.get("idle_periods", []) if p.get("label")]
     if idle_periods:
         report_lines.append("- 💤 离开电脑的时段（你可能在休息或做实体工作）:")
         for p in idle_periods[-15:]:
@@ -710,6 +718,37 @@ def api_summary():
         return jsonify({"error": "DeepSeek API 请求超时，请稍后再试"})
     except Exception as e:
         return jsonify({"error": f"请求失败: {str(e)}"})
+
+
+# ── 离开电脑时段：填写与读取（供日报弹窗使用）──────────
+
+@app.route("/api/idle-periods")
+def api_idle_periods():
+    date = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
+    data = _read_data_file(date)
+    periods = data.get("idle_periods", []) if data else []
+    unlabeled = [p for p in periods if not p.get("labeled")]
+    return jsonify({"date": date, "periods": periods, "unlabeled_count": len(unlabeled)})
+
+
+@app.route("/api/idle-periods", methods=["POST"])
+def api_save_idle_periods():
+    body = request.get_json(force=True, silent=True) or {}
+    date = body.get("date") or datetime.now().strftime("%Y-%m-%d")
+    updates = body.get("periods", [])
+    data = _read_data_file(date)
+    if not data:
+        return jsonify({"error": "未找到该日期数据"}), 404
+    periods = data.setdefault("idle_periods", [])
+    upd_map = {p["start"]: p for p in updates if p.get("start")}
+    for p in periods:
+        key = p.get("start")
+        if key in upd_map:
+            lbl = (upd_map[key].get("label") or "").strip()
+            p["label"] = lbl[:50]
+            p["labeled"] = True
+    save_day_data(date, data)
+    return jsonify({"ok": True, "labeled": sum(1 for p in periods if p.get("labeled"))})
 
 
 # ── 启动 ──────────────────────────────────────────

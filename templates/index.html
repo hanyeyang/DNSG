@@ -221,6 +221,27 @@
   }
   .pager-info { font-size: 13px; color: var(--text-secondary); }
 
+  /* Idle Periods Modal (生成日报前填写离开时段) */
+  .idle-q { padding: 16px 0; border-bottom: 1px solid var(--border); }
+  .idle-q:last-child { border-bottom: none; }
+  .idle-q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .idle-time { font-size: 15px; font-weight: 600; }
+  .idle-dur { font-size: 12px; color: var(--text-secondary); background: var(--bar-bg); padding: 2px 8px; border-radius: 4px; }
+  .idle-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .idle-opt {
+    padding: 7px 14px; font-size: 13px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card-bg); color: var(--text);
+    transition: all var(--transition);
+  }
+  .idle-opt:hover { border-color: var(--accent); color: var(--accent); }
+  .idle-opt.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .idle-other {
+    margin-top: 10px; width: 100%; padding: 9px 12px; font-size: 13px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg);
+    color: var(--text); outline: none;
+  }
+  .idle-other:focus { border-color: var(--accent); }
+
   .empty-state { padding: 40px 24px; text-align: center; color: var(--text-secondary); }
   .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
   .empty-state p { font-size: 15px; }
@@ -507,6 +528,24 @@
     </div>
   </div>
 
+  <!-- Idle Periods Modal (生成日报前填写离开时段) -->
+  <div class="modal-mask" id="idle-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2>&#x1F914; 今天有几段离开电脑</h2>
+          <div class="sub">生成总结前，告诉我们你当时在做什么吧</div>
+        </div>
+        <button class="modal-close" onclick="finishIdlePrompt(true)" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body" id="idle-modal-body"></div>
+      <div class="modal-pager" id="idle-modal-footer">
+        <button class="btn" onclick="finishIdlePrompt(true)">跳过，直接生成</button>
+        <button class="btn btn-primary" onclick="finishIdlePrompt(false)">完成并生成总结</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Status -->
   <div class="status-bar">
     <span class="status-dot" id="status-dot"></span>
@@ -625,6 +664,20 @@ function setStatus(live, stale) {
 }
 
 async function generateSummary() {
+  // 先看今天有没有“离开电脑”的时段还没填写，有就先弹窗让用户填
+  var date = todayStr();
+  try {
+    var r = await fetch('/api/idle-periods?date=' + encodeURIComponent(date));
+    var d = await r.json();
+    if (d.periods && d.unlabeled_count > 0) {
+      openIdlePrompt(d.periods);
+      return;
+    }
+  } catch (e) { /* 接口异常就直接生成 */ }
+  runSummary();
+}
+
+async function runSummary() {
   var btn = document.getElementById('btn-summary');
   var content = document.getElementById('summary-content');
   btn.disabled = true;
@@ -644,6 +697,84 @@ async function generateSummary() {
     btn.disabled = false;
     btn.textContent = '\u2728 \u751f\u6210\u603b\u7ed3';
   }
+}
+
+// ── 离开电脑时段填写（生成日报时弹窗收集）──
+var idleAnswers = {};
+
+function openIdlePrompt(periods) {
+  idleAnswers = {};
+  var unlabeled = periods.filter(function(p) { return !p.labeled; });
+  if (!unlabeled.length) { runSummary(); return; }
+  var body = document.getElementById('idle-modal-body');
+  var html = '';
+  unlabeled.forEach(function(p) {
+    var s = (p.start || '').slice(11, 16);
+    var e = (p.end || '').slice(11, 16);
+    html += '<div class="idle-q" data-key="' + escapeHtml(p.start) + '">'
+      + '<div class="idle-q-head"><span class="idle-time">' + s + ' – ' + e + '</span>'
+      + '<span class="idle-dur">' + formatSec(p.duration) + '</span></div>'
+      + '<div class="idle-opts">'
+      + ['休息', '运动', '吃饭', '开会', '实体工作', '其他'].map(function(o) {
+          return '<button type="button" class="idle-opt" data-opt="' + o + '">' + o + '</button>';
+        }).join('')
+      + '</div>'
+      + '<input type="text" class="idle-other" placeholder="其他：请简单描述（可选）" style="display:none">'
+      + '</div>';
+  });
+  body.innerHTML = html;
+  body.querySelectorAll('.idle-q').forEach(function(q) {
+    var key = q.getAttribute('data-key');
+    var otherInput = q.querySelector('.idle-other');
+    q.querySelectorAll('.idle-opt').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        q.querySelectorAll('.idle-opt').forEach(function(b) { b.classList.remove('selected'); });
+        btn.classList.add('selected');
+        var opt = btn.getAttribute('data-opt');
+        if (opt === '其他') {
+          otherInput.style.display = '';
+          otherInput.focus();
+        } else {
+          otherInput.style.display = 'none';
+          idleAnswers[key] = opt;
+        }
+      });
+    });
+    otherInput.addEventListener('input', function() {
+      var v = otherInput.value.trim();
+      idleAnswers[key] = v ? ('其他：' + v) : '其他';
+    });
+  });
+  document.getElementById('idle-modal').classList.add('open');
+}
+
+async function finishIdlePrompt(skip) {
+  if (!skip) {
+    var periods = Object.keys(idleAnswers).map(function(k) {
+      return { start: k, label: idleAnswers[k] };
+    });
+    try {
+      await fetch('/api/idle-periods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: todayStr(), periods: periods })
+      });
+    } catch (e) { /* 保存失败也继续生成 */ }
+  }
+  closeIdleModal();
+  runSummary();
+}
+
+function closeIdleModal() {
+  document.getElementById('idle-modal').classList.remove('open');
+}
+
+function formatSec(sec) {
+  sec = parseInt(sec || 0, 10);
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
+  if (m > 0) return m + '分钟';
+  return sec + '秒';
 }
 
 // ── Weekly ──
@@ -937,8 +1068,14 @@ document.addEventListener("DOMContentLoaded", function() {
   document.getElementById('app-modal').addEventListener('click', function(e) {
     if (e.target === this) closeAppDetail();
   });
+  document.getElementById('idle-modal').addEventListener('click', function(e) {
+    if (e.target === this) finishIdlePrompt(true);
+  });
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') { closeDayDetail(); closeAppDetail(); }
+    if (e.key === 'Escape') {
+      closeDayDetail(); closeAppDetail();
+      if (document.getElementById('idle-modal').classList.contains('open')) finishIdlePrompt(true);
+    }
   });
   var retryCount = 0;
   var iconRetry = setInterval(function() {

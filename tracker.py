@@ -211,33 +211,6 @@ def get_idle_seconds():
     return 0.0
 
 
-def ask_idle_reason():
-    """用户离开电脑回来时，弹原生选项窗口询问刚才在做什么。失败返回空串。"""
-    try:
-        list_script = (
-            'set choices to {"休息/小憩", "运动/拉伸", "吃饭", "开会/交流", "实体工作", "其他"}\n'
-            'set picked to choose from list choices with prompt "你刚才离开电脑期间在做什么？" default items {"休息/小憩"}\n'
-            'if picked is false then return "未选择"\n'
-            'return item 1 of picked'
-        )
-        r = subprocess.run(["osascript", "-e", list_script], capture_output=True, text=True, timeout=30)
-        if r.returncode != 0:
-            return ""
-        choice = r.stdout.strip()
-        if choice == "其他":
-            input_script = (
-                'display dialog "请简单描述你刚才在做什么：" default answer "" '
-                'buttons {"确定"} default button 1\nreturn text returned of result'
-            )
-            r2 = subprocess.run(["osascript", "-e", input_script], capture_output=True, text=True, timeout=30)
-            if r2.returncode == 0:
-                return r2.stdout.strip()[:50]
-            return "其他"
-        return choice
-    except Exception:
-        return ""
-
-
 def main():
     if PID_FILE.exists():
         old_pid = PID_FILE.read_text().strip()
@@ -266,7 +239,7 @@ def main():
     idle_start = 0.0
     had_activity_today = False
     IDLE_MIN = 300       # 空闲 >=5 分钟算“离开电脑”
-    IDLE_MAX = 5400      # 空闲 >90 分钟视为睡眠/长离，不弹窗
+    IDLE_MAX = 14400     # 空闲 >4 小时视为长离/睡眠，不追问
 
     try:
         while True:
@@ -276,7 +249,8 @@ def main():
             if active_app and idle_sec < IDLE_MIN:
                 had_activity_today = True
 
-            # 空闲时段检测：两段使用之间离开电脑（排除夜间睡眠）
+            # 空闲时段检测：两段使用之间离开电脑（排除夜间睡眠）。
+            # 只记录、不弹窗；留待用户点“生成每日总结”时再填写，避免打断使用。
             if not idle_state and idle_sec >= IDLE_MIN and had_activity_today:
                 idle_state = True
                 idle_start = now
@@ -284,18 +258,22 @@ def main():
                 idle_state = False
                 dur = now - idle_start
                 end_hour = datetime.now().hour
-                if IDLE_MIN <= dur <= IDLE_MAX and 7 <= end_hour <= 22:
-                    label = ask_idle_reason() or "未选择"
+                if IDLE_MIN <= dur <= IDLE_MAX and 7 <= end_hour <= 23:
+                    label = ""
+                    labeled = False
                 else:
-                    label = "长时间离开" if dur > IDLE_MAX else "未标注"
+                    # 超过上限或落在深夜，视为长离/睡眠，不向用户追问
+                    label = "长时间离开" if dur > IDLE_MAX else "深夜未使用"
+                    labeled = True
                 data.setdefault("idle_periods", []).append({
                     "start": datetime.fromtimestamp(idle_start).isoformat(),
                     "end": datetime.now().isoformat(),
                     "duration": int(dur),
                     "label": label,
+                    "labeled": labeled,
                 })
                 save_data(data)
-                print(f"    💤 离开电脑 {int(dur)}s，标注：{label}")
+                print(f"    💤 离开电脑 {int(dur)}s（待填写）")
 
             # 跨天：把昨天的 activities/content_views 从文件里清掉（仅保留当天）
             today_str = datetime.now().strftime("%Y-%m-%d")
