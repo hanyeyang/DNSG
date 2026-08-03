@@ -49,6 +49,7 @@ DATA_DIR = Path(__file__).parent / "data"
 ICON_CACHE = DATA_DIR / "app_icons"
 GLM_API_KEY = os.getenv("GLM_API_KEY", "")
 GLM_API_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+GLM_MODEL = os.getenv("GLM_MODEL", "glm-5.2")
 
 WEB_APP_ICONS = {
     "哔哩哔哩": "https://www.tapafun.com/wp-content/uploads/2024/11/bilibili.png",
@@ -535,6 +536,66 @@ def api_app_activities(name):
     })
 
 
+def call_glm(system_prompt, user_prompt, max_tokens=2000):
+    """统一调用智谱 GLM。返回 (summary, error)，二者必有其一为 None。
+
+    要点：
+    - GLM-5.x 默认开启深度思考，思考过程同样消耗 max_tokens。
+      若额度太小，接口会返回 200 但 content 为空字符串（finish_reason=length），
+      前端就会出现「转一圈然后一片空白」。这里显式关闭思考并给足额度。
+    - content 为空时不再静默返回，而是给出可读的错误提示。
+    """
+    if not GLM_API_KEY:
+        return None, "未检测到 GLM_API_KEY，请在项目目录的 .env 文件中填写后重启服务"
+
+    try:
+        resp = requests.post(
+            GLM_API_URL,
+            headers={
+                "Authorization": f"Bearer {GLM_API_KEY}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": GLM_MODEL,
+                "thinking": {"type": "disabled"},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.7,
+                "max_tokens": max_tokens,
+            },
+            timeout=120,
+        )
+    except requests.exceptions.Timeout:
+        return None, "GLM API 请求超时（已等待 120 秒），请稍后再试"
+    except Exception as e:
+        return None, f"请求失败: {str(e)}"
+
+    if resp.status_code != 200:
+        return None, f"GLM API 返回错误 ({resp.status_code}): {resp.text[:300]}"
+
+    try:
+        payload = resp.json()
+        choice = payload["choices"][0]
+        message = choice.get("message", {}) or {}
+        summary = (message.get("content") or "").strip()
+        if not summary:
+            # 兜底：部分情况下正文为空但思考内容里有结果
+            summary = (message.get("reasoning_content") or "").strip()
+        if not summary:
+            reason = choice.get("finish_reason", "unknown")
+            usage = payload.get("usage", {})
+            return None, (
+                f"模型返回内容为空（finish_reason={reason}，"
+                f"用量={usage.get('completion_tokens', '?')}/{max_tokens} tokens）。"
+                "通常是输出额度不够，可调大 max_tokens 后重试。"
+            )
+        return summary, None
+    except Exception as e:
+        return None, f"解析 GLM 响应失败: {str(e)}｜原始内容: {resp.text[:200]}"
+
+
 @app.route("/api/weekly/summary", methods=["POST"])
 def api_weekly_summary():
     today = datetime.now()
@@ -597,51 +658,23 @@ def api_weekly_summary():
             report_lines.extend(ilines)
     report_text = "\n".join(report_lines)
 
-    try:
-        resp = requests.post(
-            GLM_API_URL,
-            headers={
-                "Authorization": f"Bearer {GLM_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "glm-5.2",
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "你是一个温柔、有洞察力的个人效率助手。用户会给你一份过去一周的电脑使用周报，"
-                            "包含各应用使用时长、具体的网页/窗口活动内容，以及“离开电脑的时段”（用户可能在休息、运动、吃饭、开会或做实体工作）。"
-                            "请你用简洁但温暖的语气总结这一周："
-                            "1) 概括这周的主要活动节奏（工作、娱乐、学习等）；"
-                            "2) 结合具体的网页/窗口内容，指出用户关注的兴趣方向或重点；"
-                            "3) 关注“离开电脑的时段”：结合用户自己的标注给予人性化解读，肯定合理的休息节奏，不要误判为低效；"
-                            "4) 对比每天的使用模式，指出有意思的趋势或变化；"
-                            "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
-                            "请用中文回复，控制在 280 字以内。"
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": f"以下是我过去一周的电脑使用周报，请帮我总结：\n\n{report_text}",
-                    },
-                ],
-                "temperature": 0.7,
-                "max_tokens": 600,
-            },
-            timeout=30,
-        )
+    system_prompt = (
+        "你是一个温柔、有洞察力的个人效率助手。用户会给你一份过去一周的电脑使用周报，"
+        "包含各应用使用时长、具体的网页/窗口活动内容，以及“离开电脑的时段”（用户可能在休息、运动、吃饭、开会或做实体工作）。"
+        "请你用简洁但温暖的语气总结这一周："
+        "1) 概括这周的主要活动节奏（工作、娱乐、学习等）；"
+        "2) 结合具体的网页/窗口内容，指出用户关注的兴趣方向或重点；"
+        "3) 关注“离开电脑的时段”：结合用户自己的标注给予人性化解读，肯定合理的休息节奏，不要误判为低效；"
+        "4) 对比每天的使用模式，指出有意思的趋势或变化；"
+        "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
+        "请用中文回复，控制在 280 字以内。"
+    )
+    user_prompt = f"以下是我过去一周的电脑使用周报，请帮我总结：\n\n{report_text}"
 
-        if resp.status_code == 200:
-            summary = resp.json()["choices"][0]["message"]["content"]
-            return jsonify({"summary": summary, "report": report_text})
-        else:
-            return jsonify({"error": f"GLM API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
-
-    except requests.exceptions.Timeout:
-        return jsonify({"error": "GLM API 请求超时，请稍后再试"})
-    except Exception as e:
-        return jsonify({"error": f"请求失败: {str(e)}"})
+    summary, error = call_glm(system_prompt, user_prompt, max_tokens=2500)
+    if error:
+        return jsonify({"error": error})
+    return jsonify({"summary": summary, "report": report_text})
 
 
 @app.route("/api/summary", methods=["POST"])
@@ -686,52 +719,24 @@ def api_summary():
             report_lines.append(f"  · {start_t}-{end_t} ({format_duration(p.get('duration', 0))}): {p.get('label', '')}")
     report_text = "\n".join(report_lines)
 
-    try:
-        resp = requests.post(
-            GLM_API_URL,
-            headers={
-                "Authorization": f"Bearer {GLM_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": "glm-5.2",
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "你是一个温柔、有洞察力的个人效率助手。用户会给你一份每日电脑使用报告，"
-                            "包含当天各应用的使用时长排行，以及“正在做什么”里记录的具体活动内容"
-                            "（浏览的网页、使用的软件窗口等），还有“离开电脑的时段”（你可能在休息、运动、吃饭、开会或做实体工作）。"
-                            "请你用简洁但温暖的语气总结这一天："
-                            "1) 概括今天的主要活动类型（工作、娱乐、学习等）；"
-                            "2) 结合“正在做什么”里的具体网页/窗口内容，指出用户关注的兴趣方向或重点；"
-                            "3) 关注“离开电脑的时段”：这些时段用户没有操作电脑，可能在休息或做实体工作，请结合用户自己的标注给予人性化解读，适当肯定休息节奏，不要误判为低效；"
-                            "4) 指出值得注意的使用模式或亮点；"
-                            "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
-                            "请用中文回复，控制在220字以内。"
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": f"以下是我今天的电脑使用报告，请帮我总结一下：\n\n{report_text}",
-                    },
-                ],
-                "temperature": 0.7,
-                "max_tokens": 500,
-            },
-            timeout=30,
-        )
+    system_prompt = (
+        "你是一个温柔、有洞察力的个人效率助手。用户会给你一份每日电脑使用报告，"
+        "包含当天各应用的使用时长排行，以及“正在做什么”里记录的具体活动内容"
+        "（浏览的网页、使用的软件窗口等），还有“离开电脑的时段”（你可能在休息、运动、吃饭、开会或做实体工作）。"
+        "请你用简洁但温暖的语气总结这一天："
+        "1) 概括今天的主要活动类型（工作、娱乐、学习等）；"
+        "2) 结合“正在做什么”里的具体网页/窗口内容，指出用户关注的兴趣方向或重点；"
+        "3) 关注“离开电脑的时段”：这些时段用户没有操作电脑，可能在休息或做实体工作，请结合用户自己的标注给予人性化解读，适当肯定休息节奏，不要误判为低效；"
+        "4) 指出值得注意的使用模式或亮点；"
+        "5) 如果发现可以改进的地方，用鼓励的方式轻轻提醒。"
+        "请用中文回复，控制在220字以内。"
+    )
+    user_prompt = f"以下是我今天的电脑使用报告，请帮我总结一下：\n\n{report_text}"
 
-        if resp.status_code == 200:
-            summary = resp.json()["choices"][0]["message"]["content"]
-            return jsonify({"summary": summary, "report": report_text})
-        else:
-            return jsonify({"error": f"GLM API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
-
-    except requests.exceptions.Timeout:
-        return jsonify({"error": "GLM API 请求超时，请稍后再试"})
-    except Exception as e:
-        return jsonify({"error": f"请求失败: {str(e)}"})
+    summary, error = call_glm(system_prompt, user_prompt, max_tokens=2000)
+    if error:
+        return jsonify({"error": error})
+    return jsonify({"summary": summary, "report": report_text})
 
 
 # ── 离开电脑时段：填写与读取（供日报弹窗使用）──────────

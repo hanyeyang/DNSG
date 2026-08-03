@@ -682,12 +682,14 @@ async function runSummary() {
   var content = document.getElementById('summary-content');
   btn.disabled = true;
   btn.textContent = '\u23f3 \u751f\u6210\u4e2d...';
-  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 DeepSeek \u5206\u6790...</span>';
+  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 GLM \u5206\u6790\uff0c\u7a0d\u7b49\u7247\u523b...</span>';
   try {
     var resp = await fetch('/api/summary', { method: 'POST' });
     var data = await resp.json();
     if (data.error) {
       content.innerHTML = '<div class="error-msg">' + escapeHtml(data.error) + '</div>';
+    } else if (!data.summary || !String(data.summary).trim()) {
+      content.innerHTML = '<div class="error-msg">\u6a21\u578b\u8fd4\u56de\u4e86\u7a7a\u5185\u5bb9\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5</div>';
     } else {
       content.textContent = data.summary;
     }
@@ -859,12 +861,14 @@ async function generateWeeklySummary() {
   var content = document.getElementById('weekly-summary-content');
   btn.disabled = true;
   btn.textContent = '\u23f3 \u751f\u6210\u4e2d...';
-  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 DeepSeek \u5206\u6790...</span>';
+  content.innerHTML = '<span class="summary-placeholder">\u6b63\u5728\u8bf7\u6c42 GLM \u5206\u6790\uff0c\u7a0d\u7b49\u7247\u523b...</span>';
   try {
     var resp = await fetch('/api/weekly/summary', { method: 'POST' });
     var data = await resp.json();
     if (data.error) {
       content.innerHTML = '<div class="error-msg">' + escapeHtml(data.error) + '</div>';
+    } else if (!data.summary || !String(data.summary).trim()) {
+      content.innerHTML = '<div class="error-msg">\u6a21\u578b\u8fd4\u56de\u4e86\u7a7a\u5185\u5bb9\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5</div>';
     } else {
       content.textContent = data.summary;
     }
