@@ -1,15 +1,29 @@
 #!/usr/bin/env python3
-"""网页仪表盘：展示每日电脑使用数据 + DeepSeek AI 日报总结."""
+"""网页仪表盘：展示每日电脑使用数据 + GLM AI 日报总结."""
 
 import glob
 import json
 import os
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except Exception:
-    pass
+def _load_env_file():
+    """读取项目目录下的 .env，不依赖 python-dotenv 库（更稳妥）。"""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    if os.path.exists(p):
+        try:
+            with open(p, encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k, v = k.strip(), v.strip().strip('"').strip("'")
+                    if k and os.getenv(k) is None:
+                        os.environ[k] = v
+        except Exception:
+            pass
+
+
+_load_env_file()
 import re
 import requests
 import subprocess
@@ -33,8 +47,8 @@ def add_no_cache(response):
     return response
 DATA_DIR = Path(__file__).parent / "data"
 ICON_CACHE = DATA_DIR / "app_icons"
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
-DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions"
+GLM_API_KEY = os.getenv("GLM_API_KEY", "")
+GLM_API_URL = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
 
 WEB_APP_ICONS = {
     "哔哩哔哩": "https://www.tapafun.com/wp-content/uploads/2024/11/bilibili.png",
@@ -585,13 +599,13 @@ def api_weekly_summary():
 
     try:
         resp = requests.post(
-            DEEPSEEK_API_URL,
+            GLM_API_URL,
             headers={
-                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                "Authorization": f"Bearer {GLM_API_KEY}",
                 "Content-Type": "application/json",
             },
             json={
-                "model": "deepseek-v4-flash",
+                "model": "glm-5.2",
                 "messages": [
                     {
                         "role": "system",
@@ -622,10 +636,10 @@ def api_weekly_summary():
             summary = resp.json()["choices"][0]["message"]["content"]
             return jsonify({"summary": summary, "report": report_text})
         else:
-            return jsonify({"error": f"DeepSeek API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
+            return jsonify({"error": f"GLM API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
 
     except requests.exceptions.Timeout:
-        return jsonify({"error": "DeepSeek API 请求超时，请稍后再试"})
+        return jsonify({"error": "GLM API 请求超时，请稍后再试"})
     except Exception as e:
         return jsonify({"error": f"请求失败: {str(e)}"})
 
@@ -674,13 +688,13 @@ def api_summary():
 
     try:
         resp = requests.post(
-            DEEPSEEK_API_URL,
+            GLM_API_URL,
             headers={
-                "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+                "Authorization": f"Bearer {GLM_API_KEY}",
                 "Content-Type": "application/json",
             },
             json={
-                "model": "deepseek-v4-flash",
+                "model": "glm-5.2",
                 "messages": [
                     {
                         "role": "system",
@@ -712,10 +726,10 @@ def api_summary():
             summary = resp.json()["choices"][0]["message"]["content"]
             return jsonify({"summary": summary, "report": report_text})
         else:
-            return jsonify({"error": f"DeepSeek API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
+            return jsonify({"error": f"GLM API 返回错误 ({resp.status_code}): {resp.text[:200]}"})
 
     except requests.exceptions.Timeout:
-        return jsonify({"error": "DeepSeek API 请求超时，请稍后再试"})
+        return jsonify({"error": "GLM API 请求超时，请稍后再试"})
     except Exception as e:
         return jsonify({"error": f"请求失败: {str(e)}"})
 
