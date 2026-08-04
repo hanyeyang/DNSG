@@ -67,5 +67,14 @@ else
 fi
 
 echo ""
-echo "🌐 请在浏览器打开：http://127.0.0.1:5050"
-echo "   首次运行若弹出「辅助功能」授权，请点允许（用于读取窗口标题）。"
+echo "🌐 首次运行若弹出「辅助功能」授权，请点允许（用于读取窗口标题）。"
+
+# 7) 自动打开看板：双击文件夹里的 DNSG.webloc 快捷方式
+WEBLOC="$SCRIPT_DIR/DNSG.webloc"
+if [ -f "$WEBLOC" ]; then
+  sleep 2
+  echo "🚀 正在打开看板…（以后想打开，双击文件夹里的 DNSG.webloc 即可）"
+  open "$WEBLOC" 2>/dev/null || echo "  浏览器未自动打开？手动访问 http://127.0.0.1:5050"
+else
+  echo "🌐 请在浏览器打开：http://127.0.0.1:5050"
+fi
